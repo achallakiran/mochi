@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Mochi the squishy pet</title>
-<meta name="claude:search" content="A playable 3D virtual pet demo for phones: a cute pink voxel chibi plush toy with big eyes and a soft furry look sits in a pastel box-shaped room seen through the screen like a window. Tap or flick it and it bounces off every wall like a ball in a 3D breakout game, splashing against the glass; hold it to squish it. Drag the room to peek around with parallax. A toy in the spirit of a tamagotchi or desk pet.">
+<meta name="claude:search" content="A playable 3D virtual pet demo for phones: a cute pink voxel chibi plush toy with big eyes and a soft furry look sits in a pastel box-shaped room seen through the screen like a window. Hold it and the view zooms in as it comes up to the stretchy glass so you can press and squish it; tap or flick it and it bounces off every wall like a ball in a 3D breakout game, flattening softly on impact. Drag the room to peek around with parallax. A toy in the spirit of a tamagotchi or desk pet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -28,7 +28,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 button{pointer-events:auto;font:700 15px "Baloo 2",ui-rounded,system-ui,sans-serif;color:var(--ink);background:var(--chip);border:0;border-radius:22px;min-height:44px;padding:0 18px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(40,20,80,.18);cursor:pointer}
 button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button[aria-pressed=true]{background:var(--acc);color:#fff}
-#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 #load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;font-size:20px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
@@ -37,8 +36,7 @@ button[aria-pressed=true]{background:var(--acc);color:#fff}
 <div id="load">Waking Mochi up…</div>
 <canvas id="c" aria-label="Mochi, a squishy voxel pet in a box room"></canvas>
 <div class="frame"></div>
-<canvas id="fx" aria-hidden="true"></canvas>
-<div class="ui top"><div class="chip"><div class="name">Mochi</div><div class="mood" id="mood">sitting comfy</div></div><div class="chip hint" id="hint">Tap or flick Mochi to send it bouncing round the box. Hold to squish it. Drag the room to peek around.</div></div>
+<div class="ui top"><div class="chip"><div class="name">Mochi</div><div class="mood" id="mood">sitting comfy</div></div><div class="chip hint" id="hint">Hold Mochi to bring it up to the glass and squish it. Tap or flick to send it bouncing. Press the glass anywhere to stretch it.</div></div>
 <div class="ui bot">
   <div class="row" id="btns">
     <button id="bTilt" aria-pressed="false">Tilt to look</button>
@@ -53,7 +51,7 @@ const $=id=>document.getElementById(id);
 const cv=$('c');
 const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
 R.setPixelRatio(Math.min(devicePixelRatio,2));
-R.outputColorSpace=THREE.SRGBColorSpace;
+R.outputColorSpace=THREE.SRGBColorSpace;R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();
 const cam=new THREE.PerspectiveCamera(50,1,0.1,100);
 const room=new THREE.Group();scene.add(room);
@@ -92,6 +90,7 @@ function buildRoom(){
   for(const s of[-1,1]){const w=new THREE.Mesh(new THREE.PlaneGeometry(DEPTH,2*hh),wm(DEPTH/T,2*hh/T,P.wall,P.line));
     w.rotation.y=-s*Math.PI/2;w.position.set(s*hw,0,-DEPTH/2);room.add(w);}
   const bk=new THREE.Mesh(new THREE.PlaneGeometry(2*hw,2*hh),wm(2*hw/T,2*hh/T,P.wall,P.line));bk.position.z=-DEPTH;room.add(bk);backWall.length=0;backWall.push(bk);
+  room.traverse(o=>{if(o.isMesh)o.receiveShadow=true});
   if(typeof shadow!=='undefined')room.add(shadow);
   // rug under the pet
   const rug=new THREE.Mesh(new THREE.CylinderGeometry(3.1,3.1,.08,40),new THREE.MeshStandardMaterial({color:P.rug,roughness:.9}));
@@ -114,7 +113,8 @@ function buildRoom(){
 
 // ---------- lights ----------
 const hemi=new THREE.HemisphereLight(0xffffff,0xd9b8ff,P.hemi);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff2e6,P.dir);sun.position.set(3,8,6);scene.add(sun);
+const sun=new THREE.DirectionalLight(0xfff2e6,P.dir);sun.position.set(3,8,6);scene.add(sun);scene.add(sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0006;sun.shadow.normalBias=.03;sun.shadow.radius=4;
 const fill=new THREE.PointLight(0xffe0f0,P.fill,0,0);scene.add(fill);
 
 // ---------- the pet ----------
@@ -154,7 +154,7 @@ const furMap=new THREE.CanvasTexture(furC);furMap.colorSpace=THREE.SRGBColorSpac
 const pmat=new THREE.MeshPhysicalMaterial({color:0xffffff,map:furMap,bumpMap:furBump,bumpScale:1.2,roughness:1,metalness:0,sheen:1,sheenRoughness:.55,sheenColor:new THREE.Color('#fff1f7')});
 const jit=rest.map(()=>1+Math.random()*.1);
 const mesh=new THREE.InstancedMesh(new THREE.BoxGeometry(VS*1.05,VS*1.05,VS*1.05),pmat,N);
-mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;
+mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;
 for(let i=0;i<N;i++)mesh.setColorAt(i,base[i]);
 const pet=new THREE.Group();      // outer: other modules may animate rotation.y
 const gaze=new THREE.Group();     // inner: this demo's own head-turn
@@ -189,7 +189,7 @@ function setFace(eye,mouth){
 setFace('open','w');
 
 // ---------- physics state ----------
-const S={x:0,y:0,z:PETZ,vx:0,vy:0,vz:0,fly:false,home:false, lx:0,lz:0,lvx:0,lvz:0,ltx:0,ltz:0, s:1,sv:0,st:1};
+const S={x:0,y:0,z:PETZ,vx:0,vy:0,vz:0,fly:false,home:false,grab:0,homeDelay:0, lx:0,lz:0,lvx:0,lvz:0,ltx:0,ltz:0, s:1,sv:0,st:1};
 const dents=[];const ptrs=new Map();
 let ex=0,ey=0,lookX=0,lookY=0,lastLook=-9,tilt=null,happyUntil=0,blinkAt=2,blinkEnd=0,hoverX=0;
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -210,66 +210,75 @@ function resize(){
   if(a<1){hw=4.6;hh=hw/a}else{hh=5.6;hw=hh*a}
   D=Math.max(hw,hh);FY=a<1?-hh*.6:-hh+.8;R.setSize(Wp,Hp,false);buildRoom();
   fill.position.set(0,hh*.3,D*.6);
+  sun.position.set(2.5,hh+4,2);sun.target.position.set(0,FY,-DEPTH/2);const sc=sun.shadow.camera;sc.left=-hw-3;sc.right=hw+3;sc.top=DEPTH;sc.bottom=-DEPTH;sc.near=.5;sc.far=hh*2+DEPTH+10;sc.updateProjectionMatrix();
 }
+// zoom: crop the window to a smaller rect around (zx,zy) on the glass, so the room magnifies toward Mochi
+let Z=1,zx=0,zy=0;
 function updateCam(){
   cam.position.set(ex,ey,D);cam.updateMatrixWorld();
-  const n=.1,f=60,k=n/D;
-  cam.projectionMatrix.makePerspective((-hw-ex)*k,(hw-ex)*k,(hh-ey)*k,(-hh-ey)*k,n,f);
+  const n=.1,f=60,k=n/D,w=hw/Z,h=hh/Z;
+  cam.projectionMatrix.makePerspective((zx-w-ex)*k,(zx+w-ex)*k,(zy+h-ey)*k,(zy-h-ey)*k,n,f);
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
 }
 addEventListener('resize',resize);resize();
 
 // ---------- input ----------
+const clamp=THREE.MathUtils.clamp;
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2(),V=new THREE.Vector3(),V2=new THREE.Vector3();
 const flip=()=>window.petDemo&&window.petDemo.flipped?-1:1;
-const upp=()=>(2*hh/Hp)*(D-S.z)/D; // world units per screen px at the pet's depth
 const center=()=>new THREE.Vector3(S.x,FY+S.y+C0.y,S.z);
-function localDent(roomPt,vel,live){
-  const c=gaze.worldToLocal(room.localToWorld(roomPt.clone()));
+const RX=8.4*VS,RZ=7.9*VS,GRAB_Z=-RZ*.78; // grabbed: pressed lightly against the glass
+// screen px -> point on the glass (world z=0): the screen *is* the glass in this off-axis view
+const glassPt=(cx,cy)=>new THREE.Vector3(zx+(cx/Wp*2-1)*hw/Z,zy-(cy/Hp*2-1)*hh/Z,0);
+function petDentAt(worldPt,live){
+  const c=gaze.worldToLocal(worldPt.clone());
   const n=new THREE.Vector3(c.x/8.4,(c.y-C0.y)/8.2,c.z/7.2).normalize();
-  const d={c,n,depth:0,vel:vel||0,target:live?.2:0,live:!!live};dents.push(d);if(dents.length>8)dents.shift();return d;
+  const d={c,n,depth:0,vel:0,target:0,live:!!live};dents.push(d);if(dents.length>8)dents.shift();return d;
 }
+// glass membrane dents (world units): finger presses go in, Mochi pressing from inside pushes out
+const mDents=[];
 cv.addEventListener('pointerdown',e=>{
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   const r=cv.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
   ray.setFromCamera(ndc,cam);mesh.boundingSphere=null;const hit=ray.intersectObject(mesh)[0];
-  if(hit){
-    const hr=room.worldToLocal(hit.point.clone());const d=localDent(hr,0,true);
-    const now=performance.now();
-    ptrs.set(e.pointerId,{pet:true,d,hr,sx:e.clientX,sy:e.clientY,dx:0,dy:0,t0:now,samp:[{x:e.clientX,y:e.clientY,t:now}]});
-    tone(300,190,.12,.12);buzz(8);$('hint').style.opacity=0;
-  }else ptrs.set(e.pointerId,{pet:false,lx:e.clientX,ly:e.clientY});
+  const now=performance.now(),g=glassPt(e.clientX-r.left,e.clientY-r.top);
+  const md={x:g.x,y:g.y,depth:0,vel:0,target:-.25,rad:.9,live:true};mDents.push(md);
+  const p={pet:!!hit,md,sx:e.clientX,sy:e.clientY,t0:now,samp:[{x:e.clientX,y:e.clientY,t:now}],gx:g.x,gy:g.y,lx:e.clientX,ly:e.clientY};
+  if(hit){p.hr=room.worldToLocal(hit.point.clone());p.bx=S.x;p.by=S.y;p.wasFly=S.fly;tone(300,190,.12,.1);buzz(8);$('hint').style.opacity=0;}
+  else tone(700,500,.05,.03);
+  ptrs.set(e.pointerId,p);
 });
 cv.addEventListener('pointermove',e=>{
   const r=cv.getBoundingClientRect();hoverX=(e.clientX-r.left)/r.width*2-1;
   const p=ptrs.get(e.pointerId);if(!p)return;
-  if(p.pet){const u=upp();p.dx=(e.clientX-p.sx)*u*flip();p.dy=-(e.clientY-p.sy)*u;
-    p.samp.push({x:e.clientX,y:e.clientY,t:performance.now()});if(p.samp.length>6)p.samp.shift();}
-  else{lookX=THREE.MathUtils.clamp(lookX+(e.clientX-p.lx)/Wp*1.6,-1,1);lookY=THREE.MathUtils.clamp(lookY-(e.clientY-p.ly)/Hp*1.6,-1,1);p.lx=e.clientX;p.ly=e.clientY;lastLook=performance.now()/1000;}
+  const g=glassPt(e.clientX-r.left,e.clientY-r.top);p.gx=g.x;p.gy=g.y;p.md.x=g.x;p.md.y=g.y;
+  p.samp.push({x:e.clientX,y:e.clientY,t:performance.now()});if(p.samp.length>6)p.samp.shift();
+  if(!p.pet){lookX=clamp(lookX+(e.clientX-p.lx)/Wp*1.6,-1,1);lookY=clamp(lookY-(e.clientY-p.ly)/Hp*1.6,-1,1);p.lx=e.clientX;p.ly=e.clientY;lastLook=performance.now()/1000;}
 });
-function up(e){const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(e.pointerId);if(!p.pet)return;
-  p.d.live=false;p.d.target=0;
+function up(e){const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(e.pointerId);
+  p.md.live=false;p.md.target=0;if(p.d){p.d.live=false;p.d.target=0}
+  if(!p.pet)return;
   const now=performance.now(),a=p.samp[0],b=p.samp[p.samp.length-1],sdt=Math.max(16,b.t-a.t)/1000;
   const fresh=now-b.t<120,vx=fresh?(b.x-a.x)/sdt:0,vy=fresh?(b.y-a.y)/sdt:0,sw=Math.hypot(vx,vy);
-  if(now-p.t0<300||sw>250)launch(p,vx,vy,sw);
-  else{happyUntil=T+1.1;tone(200,520,.16,.08,'triangle');}
+  if(sw>350||(!p.grab&&now-p.t0<200))launch(p,vx,vy,sw);
+  else{S.grab=Math.max(0,S.grab-1);if(!S.grab){S.home=true;S.homeDelay=.7}happyUntil=T+1.2;tone(200,480,.16,.07,'triangle');}
 }
 function launch(p,vx,vy,sw){
-  const u=upp(),c=center(),dir=c.clone().sub(p.hr);dir.y*=.6;dir.normalize();
-  const into=-flip(); // away from the viewer
-  const v=dir.multiplyScalar(7);
-  v.x+=THREE.MathUtils.clamp(vx*u*flip()*.5,-12,12);v.y+=THREE.MathUtils.clamp(-vy*u*.5,-12,12);v.z+=into*(1.5+Math.min(sw,2000)*.002);
+  const u=2*hw/Wp,c=center(),dir=c.clone().sub(p.hr||c.clone().add(V.set(0,0,1)));dir.y*=.6;dir.lengthSq()<1e-6?dir.set(0,0,-1):dir.normalize();
+  const v=dir.multiplyScalar(p.grab?3:7);
+  v.x+=clamp(vx*u*flip()*.5,-12,12);v.y+=clamp(-vy*u*.5,-12,12);v.z+=-flip()*(1.5+Math.min(sw,2000)*.003);
+  if(p.grab){S.grab=Math.max(0,S.grab-1)}
   S.vx+=v.x;S.vy+=v.y;S.vz+=v.z;
   const s=Math.hypot(S.vx,S.vy,S.vz);if(s>17){S.vx*=17/s;S.vy*=17/s;S.vz*=17/s}
-  W.add(V.copy(p.hr).sub(c).cross(v).multiplyScalar(.12));
-  S.fly=true;S.home=false;S.lvx+=v.x*.5;p.d.vel+=2.5;
-  tone(420,140,.16,.16,'triangle');buzz(15);
+  if(p.hr)W.add(V.copy(p.hr).sub(c).cross(v).multiplyScalar(.08));
+  S.fly=true;S.home=false;S.lvx+=v.x*.15;
+  tone(420,160,.15,.12,'triangle');buzz(15);
 }
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 
 $('bSnd').onclick=e=>{snd=!snd;e.currentTarget.setAttribute('aria-pressed',snd);e.currentTarget.textContent=snd?'Sound on':'Sound off';if(snd)tone(400,600,.1)};
-$('bReset').onclick=()=>{S.fly=false;S.home=true;S.vx=S.vy=S.vz=0;W.set(0,0,0);lookX=lookY=0;tone(520,260,.2)};
+$('bReset').onclick=()=>{S.fly=false;S.home=true;S.homeDelay=0;S.grab=0;S.vx=S.vy=S.vz=0;W.set(0,0,0);lookX=lookY=0;tone(520,260,.2)};
 const bT=$('bTilt');
 if(!('DeviceOrientationEvent'in window))bT.hidden=true;
 bT.onclick=async()=>{
@@ -282,135 +291,149 @@ bT.onclick=async()=>{
 new MutationObserver(()=>{const np=isDark()?PAL.night:PAL.day;if(np!==P){P=np;hemi.intensity=P.hemi;sun.intensity=P.dir;fill.intensity=P.fill;buildRoom()}}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{const np=isDark()?PAL.night:PAL.day;if(np!==P){P=np;hemi.intensity=P.hemi;sun.intensity=P.dir;buildRoom()}});
 
-// ---------- splash on the glass ----------
-const fx=$('fx'),fg=fx.getContext('2d'),splashes=[];
-function sizeFx(){const d=Math.min(devicePixelRatio,2);fx.width=innerWidth*d;fx.height=innerHeight*d;fg.setTransform(d,0,0,d,0,0)}
-addEventListener('resize',sizeFx);sizeFx();
-function splash(roomPt,imp){
-  V2.copy(roomPt);room.localToWorld(V2);V2.project(cam);
-  const x=(V2.x+1)/2*innerWidth,y=(1-V2.y)/2*innerHeight,k=Math.min(1.6,imp/9);
-  const drops=[];for(let i=0;i<10+imp*1.5;i++){const a=Math.random()*Math.PI*2;drops.push({a,d:(40+Math.random()*90)*k+20,r:2+Math.random()*7*k,s:Math.random()*30})}
-  splashes.push({x,y,t0:T,k,drops});if(splashes.length>5)splashes.shift();
-  cv.animate?.([{transform:'translate(0,0)'},{transform:`translate(${4*k}px,${-3*k}px)`},{transform:'translate(0,0)'}],{duration:160});
-  tone(160,60,.25,.22,'sine');tone(900,300,.12,.05,'triangle');buzz(30);
-}
-function drawFx(){
-  fg.clearRect(0,0,innerWidth,innerHeight);
-  for(let i=splashes.length-1;i>=0;i--){const s=splashes[i],age=T-s.t0,a=1-age/2;if(a<=0){splashes.splice(i,1);continue}
-    const R=(70+60*s.k);
-    if(age<.12){fg.fillStyle=`rgba(255,255,255,${.25*(1-age/.12)})`;fg.fillRect(0,0,innerWidth,innerHeight)}
-    const g=fg.createRadialGradient(s.x,s.y,0,s.x,s.y,R);g.addColorStop(0,`rgba(255,190,215,${.42*a})`);g.addColorStop(.7,`rgba(255,220,235,${.18*a})`);g.addColorStop(1,'rgba(255,255,255,0)');
-    fg.fillStyle=g;fg.beginPath();fg.arc(s.x,s.y,R,0,7);fg.fill();
-    fg.strokeStyle=`rgba(255,255,255,${.7*a})`;fg.lineWidth=3;fg.beginPath();fg.arc(s.x,s.y,R*(.5+Math.min(age,1)*1.2),0,7);fg.stroke();
-    const out=Math.min(1,age*7);
-    for(const d of s.drops){const x=s.x+Math.cos(d.a)*d.d*out,y=s.y+Math.sin(d.a)*d.d*out+Math.max(0,age-.3)**2*d.s;
-      fg.fillStyle=`rgba(255,255,255,${.75*a})`;fg.beginPath();fg.arc(x,y,d.r,0,7);fg.fill();
-      fg.fillStyle=`rgba(255,160,200,${.35*a})`;fg.beginPath();fg.arc(x+d.r*.25,y+d.r*.3,d.r*.6,0,7);fg.fill();}
-  }
-}
+// ---------- the glass membrane: invisible when flat, glints and stretches in 3D when pushed ----------
+const MD=8;
+const mUni={uD:{value:Array.from({length:MD},()=>new THREE.Vector4(0,0,0,1))},uN:{value:0}};
+const memMat=new THREE.ShaderMaterial({uniforms:mUni,transparent:true,depthWrite:false,side:THREE.DoubleSide,
+vertexShader:`uniform vec4 uD[${MD}];uniform int uN;varying vec3 vN;varying vec3 vW;varying float vS;
+void main(){vec4 w=modelMatrix*vec4(position,1.);float z=0.,gx=0.,gy=0.;
+ for(int i=0;i<${MD};i++){if(i>=uN)break;vec4 d=uD[i];vec2 q=w.xy-d.xy;float r2=d.w*d.w;float k=d.z*exp(-dot(q,q)/r2);z+=k;gx+=k*(-2.*q.x/r2);gy+=k*(-2.*q.y/r2);}
+ w.z+=z;vN=normalize(vec3(-gx,-gy,1.));vW=w.xyz;vS=length(vec2(gx,gy));gl_Position=projectionMatrix*viewMatrix*w;}`,
+fragmentShader:`varying vec3 vN;varying vec3 vW;varying float vS;
+void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;
+ vec3 L1=normalize(vec3(-.5,.8,.6)),L2=normalize(vec3(.7,-.3,.6));
+ float s1=pow(max(dot(n,normalize(L1+v)),0.),90.),s2=pow(max(dot(n,normalize(L2+v)),0.),40.)*.5;
+ float rim=clamp(vS*.55,0.,1.);float shade=1.-max(dot(n,L1),0.);
+ vec3 col=mix(vec3(.78,.86,1.),vec3(1.),s1+s2);col=mix(col,vec3(.45,.4,.6),shade*rim*.5);
+ float a=clamp(rim*.55+(s1+s2)*rim*2.5,0.,.85);if(a<.004)discard;gl_FragColor=vec4(col,a);}`});
+const membrane=new THREE.Mesh(new THREE.PlaneGeometry(2,2,90,180),memMat);membrane.renderOrder=10;membrane.frustumCulled=false;scene.add(membrane);
 
 // ---------- simulation ----------
-const M=new THREE.Matrix4(),clamp=THREE.MathUtils.clamp,W=new THREE.Vector3(),qSpin=new THREE.Quaternion(),qLook=new THREE.Quaternion(),qI=new THREE.Quaternion(),E=new THREE.Euler(),Q=new THREE.Quaternion();
-let gy=0,gx=0,lastHit=-9;
-const RX=8.4*VS,RZ=7.9*VS;
-function bump(axis,sign,imp){
-  // contact point on the pet's surface toward the wall it hit (room coords)
-  const c=center(),pt=c.clone();
-  if(axis==='x')pt.x+=sign*RX;else if(axis==='y')pt.y=sign>0?FY+S.y+HT:FY+S.y;else pt.z+=sign*RZ;
-  if(imp<.8)return;
-  localDent(pt,Math.min(5,imp*.45),false);
-  if(axis==='y')S.sv-=imp*.25;else S.lvx-=sign*imp*.35;
-  W.multiplyScalar(.7).add(V.set(axis==='y'?S.vz*sign:0,axis==='x'?-S.vz*sign:0,axis==='x'?S.vy*sign:-S.vx*sign).multiplyScalar(.05));
-  lastHit=T;
-  const toViewer=flip()>0?(axis==='z'&&sign>0):(axis==='z'&&sign<0);
-  if(toViewer&&imp>1.5)splash(pt,imp);else tone(220+imp*12,110,.12,Math.min(.16,.03+imp*.012),'sine');
+const M=new THREE.Matrix4(),W=new THREE.Vector3(),qSpin=new THREE.Quaternion(),qLook=new THREE.Quaternion(),qI=new THREE.Quaternion(),E=new THREE.Euler(),Q=new THREE.Quaternion();
+const WALLS=[[1,0,0,'x',-1],[-1,0,0,'x',1],[0,1,0,'y',-1],[0,-1,0,'y',1],[0,0,1,'z',-1],[0,0,-1,'z',1]]; // inward normal, axis, side
+const planes=WALLS.map(()=>new THREE.Plane()),PM=new THREE.Matrix4(),pen=new Float32Array(6);
+let gy=0,gx=0,lastHit=-9,touching=[0,0,0,0,0,0];
+function wallPoint(i){ // a point on wall i in room coords
+  const w=WALLS[i];return w[3]==='x'?V2.set(w[4]*hw,0,0):w[3]==='y'?V2.set(0,w[4]>0?hh:FY,0):V2.set(0,0,w[4]>0?0:-DEPTH);
 }
 function step(dt,t){
-  // fingers held on the pet: soft squish and lean
-  let lx=0,lz=0,sq=0,anyPet=false,hard=false;
-  for(const p of ptrs.values()){if(!p.pet)continue;anyPet=true;
-    const d=p.d,n=d.n,hold=(performance.now()-p.t0)/1000,fr=Math.max(0,n.z);
-    const inward=-(p.dx*n.x+p.dy*n.y);
-    d.target=clamp(.15+Math.max(0,inward)*.5+fr*Math.min(hold,.9)*.8,0,.9);
-    lx+=clamp(p.dx*.45,-1.1,1.1);lz-=fr*d.depth*.3;
-    if(n.y>.55)sq+=clamp(p.dy*.3,-.35,.3);else sq-=d.depth*.08;
-    if(d.depth>.5||Math.abs(p.dx)>2)hard=true;
+  // ----- fingers -----
+  let anyPet=false,lean=0;
+  const now=performance.now();
+  for(const p of ptrs.values()){
+    const hold=(now-p.t0)/1000;
+    if(!p.pet){p.md.target=-clamp(.2+hold*.9,0,1.1);p.md.rad=.85+Math.min(hold,1)*.4;continue}
+    anyPet=true;
+    // hold for a moment and Mochi comes up to your finger, then you can grab and press it
+    if(!p.grab&&hold>.16){p.grab=true;S.grab++;S.fly=false;S.home=false;S.vx=S.vy=S.vz=0;W.multiplyScalar(.2);
+      p.ox=(S.x-p.gx*flip())*.5;p.oy=-FY-C0.y+((FY+S.y+C0.y)-p.gy)*.5;tone(260,330,.12,.06);}
+    if(p.grab){
+      const tx=clamp(p.gx*flip()+p.ox,-(hw-RX),hw-RX),ty=clamp(p.gy+p.oy,0,hh-FY-HT);
+      const k=1-Math.exp(-dt*9);S.x+=(tx-S.x)*k;S.y+=(ty-S.y)*k;
+      const tz=flip()>0?GRAB_Z:-DEPTH+RZ*.78;S.z+=(tz-S.z)*(1-Math.exp(-dt*6));
+      const reach=clamp(1-Math.abs(S.z-tz)/2,0,1); // 1 once Mochi touches the glass
+      const press=clamp(.25+Math.min(hold-.16,1.2)*.65,0,1)*reach;
+      p.md.target=-press*1.05;p.md.rad=.75+press*.35;
+      if(!p.d&&reach>.6)p.d=petDentAt(V.set(p.gx,p.gy,.3),true);
+      if(p.d){const L=gaze.worldToLocal(V.set(p.gx,p.gy,.3));p.d.c.lerp(L,.3);p.d.target=press*.55;}
+      lean+=clamp((tx-S.x)*.5,-.4,.4);
+    }
   }
   const idle=reduce?0:1;
-  S.ltx=clamp(lx,-1.2,1.2)+.05*idle*Math.sin(t*1.3);S.ltz=lz+.03*idle*Math.sin(t*.9+1);
-  S.st=clamp(1+sq+.02*idle*Math.sin(t*2.1),.6,1.35);
-  // plush springs: soft, well damped
+  S.ltx=clamp(lean,-.5,.5)+.035*idle*Math.sin(t*1.3);S.ltz=.02*idle*Math.sin(t*.9+1);
+  S.st=1+.015*idle*Math.sin(t*2.1);
+  // plush springs: soft and well damped, no jelly ripples
   const sub=2,h=dt/sub;
   for(let k=0;k<sub;k++){
-    S.lvx+=(50*(S.ltx-S.lx)-7*S.lvx)*h;S.lx+=S.lvx*h;
-    S.lvz+=(50*(S.ltz-S.lz)-7*S.lvz)*h;S.lz+=S.lvz*h;
-    S.sv+=(80*(S.st-S.s)-8.5*S.sv)*h;S.s+=S.sv*h;
-    for(const d of dents){d.vel+=(130*(d.target-d.depth)-(d.live?14:10)*d.vel)*h;d.depth+=d.vel*h}
+    S.lvx+=(40*(S.ltx-S.lx)-9*S.lvx)*h;S.lx+=S.lvx*h;
+    S.lvz+=(40*(S.ltz-S.lz)-9*S.lvz)*h;S.lz+=S.lvz*h;
+    S.sv+=(60*(S.st-S.s)-10*S.sv)*h;S.s+=S.sv*h;
+    for(const d of dents){d.vel+=(90*(d.target-d.depth)-13*d.vel)*h;d.depth+=d.vel*h}
+    for(const d of mDents){d.vel+=(160*(d.target-d.depth)-(d.live?18:7)*d.vel)*h;d.depth+=d.vel*h}
   }
   for(let i=dents.length-1;i>=0;i--){const d=dents[i];if(!d.live&&Math.abs(d.depth)<.003&&Math.abs(d.vel)<.01)dents.splice(i,1)}
-  // ball flight: bounces off all six faces of the box
+  for(let i=mDents.length-1;i>=0;i--){const d=mDents[i];if(!d.live&&Math.abs(d.depth)<.003&&Math.abs(d.vel)<.01)mDents.splice(i,1)}
+  // ----- ball flight with soft plush walls (it squashes flat on contact, then springs off) -----
+  const lim=hw-RX,top=hh-FY-HT,zb=-DEPTH+RZ,zf=-RZ;
+  pen[0]=Math.max(0,-lim-S.x);pen[1]=Math.max(0,S.x-lim);pen[2]=Math.max(0,-S.y);pen[3]=Math.max(0,S.y-top);pen[4]=Math.max(0,zb-S.z);pen[5]=Math.max(0,S.z-zf);
   if(S.fly){
-    const dr=Math.exp(-.12*dt);S.vx*=dr;S.vy*=dr;S.vz*=dr;
+    const dr=Math.exp(-.1*dt);S.vx*=dr;S.vy*=dr;S.vz*=dr;
     const sp=Math.hypot(S.vx,S.vy,S.vz);
-    if(sp<2.2)S.vy-=9*dt; // when it runs out of zip it floats down to the floor
+    if(sp<2.2)S.vy-=9*dt;
+    const K=320;
+    const vel=['vx','vx','vy','vy','vz','vz'];
+    for(let i=0;i<6;i++){if(pen[i]<=0){touching[i]=0;continue}
+      const sg=WALLS[i][4]*-1,vn=S[vel[i]]*-sg; // speed into the wall
+      if(!touching[i]&&vn>1.2){touching[i]=1;lastHit=t;const loud=Math.min(.18,.03+vn*.012);
+        tone(150+vn*6,70,.22,loud,'sine');buzz(Math.min(40,vn*3));
+        W.multiplyScalar(.6);}
+      S[vel[i]]+=sg*(K*pen[i]+(vn>0?1.5:0)*vn)*dt;
+    }
     S.x+=S.vx*dt;S.y+=S.vy*dt;S.z+=S.vz*dt;
-    const lim=hw-RX,top=hh-FY-HT-.05,zb=-DEPTH+RZ+.05,zf=-RZ-.15,e=.92;
-    if(S.x>lim){S.x=lim;const i=Math.abs(S.vx);S.vx=-i*e;bump('x',1,i)}
-    if(S.x<-lim){S.x=-lim;const i=Math.abs(S.vx);S.vx=i*e;bump('x',-1,i)}
-    if(S.y>top){S.y=top;const i=Math.abs(S.vy);S.vy=-i*e;bump('y',1,i)}
-    if(S.y<0){S.y=0;const i=Math.abs(S.vy);S.vy=i*(sp<2.2?.45:e);bump('y',-1,i)}
-    if(S.z<zb){S.z=zb;const i=Math.abs(S.vz);S.vz=i*e;bump('z',-1,i)}
-    if(S.z>zf){S.z=zf;const i=Math.abs(S.vz);S.vz=-i*e;bump('z',1,i)}
-    if(S.y<.02&&Math.hypot(S.vx,S.vz)<.5&&Math.abs(S.vy)<.9){S.fly=false;S.vx=S.vy=S.vz=0;S.y=0}
-  }else if(S.home){
-    const k=1-Math.exp(-dt*4);S.x+=(0-S.x)*k;S.y+=(0-S.y)*k;S.z+=(PETZ-S.z)*k;
-    if(Math.hypot(S.x,S.y,S.z-PETZ)<.01){S.home=false;S.x=0;S.y=0;S.z=PETZ}
-  }else{
-    // on the floor: rolls to a stop, stays inside the walls
-    S.x=clamp(S.x,-(hw-RX),hw-RX);S.z=clamp(S.z,-DEPTH+RZ+.05,-RZ-.15);
+    // never sink deeper than ~45% of its body into a wall
+    S.x=clamp(S.x,-lim-RX*.45,lim+RX*.45);S.y=clamp(S.y,-C0.y*.45,top+C0.y*.45);S.z=clamp(S.z,zb-RZ*.45,zf+RZ*.45);
+    if(S.y<.05&&Math.abs(S.y)<.05&&Math.hypot(S.vx,S.vz)<.4&&Math.abs(S.vy)<.7){S.fly=false;S.vx=S.vy=S.vz=0;S.y=0}
+  }else if(S.home&&!S.grab){
+    S.homeDelay-=dt;if(S.homeDelay<=0){const k=1-Math.exp(-dt*2.6);S.x+=(0-S.x)*k;S.y+=(0-S.y)*k;S.z+=(PETZ-S.z)*k;
+      if(Math.hypot(S.x,S.y,S.z-PETZ)<.01){S.home=false;S.x=0;S.y=0;S.z=PETZ}}
   }
   // tumble from hits, then sit back upright facing you
   const wl=W.length();
   if(wl>1e-4){Q.setFromAxisAngle(V.copy(W).divideScalar(wl),wl*dt);qSpin.premultiply(Q)}
   W.multiplyScalar(Math.exp(-(S.fly?.8:4)*dt));
-  if(!S.fly)qSpin.slerp(qI,1-Math.exp(-dt*3));
-  // deform voxels
-  const s=S.s,sx=1/Math.sqrt(s),wob=Math.min(1,Math.abs(S.lvx)*.2+Math.abs(S.sv)*.12+Math.abs(S.lvz)*.15);
+  if(!S.fly)qSpin.slerp(qI,1-Math.exp(-dt*(S.grab?6:3)));
+  // place the pet, then bring the six walls into its own coordinates for flattening
+  pet.position.set(S.x,FY+S.y,S.z);
+  const want=Math.atan2(ex-S.x,D-S.z)*.7+hoverX*.2*(anyPet?0:1);
+  gy+=(clamp(want,-.6,.6)*(S.grab?.3:1)-gy)*Math.min(1,dt*4);
+  gx+=((Math.atan2(ey-FY-S.y,D-S.z)-.5)*.2*(S.grab?.3:1)-gx)*Math.min(1,dt*4);
+  qLook.setFromEuler(E.set(gx,gy,0));gaze.quaternion.copy(qSpin).multiply(qLook);
+  room.updateMatrixWorld(true);
+  PM.copy(gaze.matrixWorld).invert().multiply(room.matrixWorld);
+  const act=[];
+  for(let i=0;i<6;i++){const w=WALLS[i];planes[i].setFromNormalAndCoplanarPoint(V.set(w[0],w[1],w[2]),wallPoint(i)).applyMatrix4(PM);
+    if(planes[i].distanceToPoint(C0)<HT)act.push(i);}
+  // glass bulges out where Mochi presses into it from inside
+  let gl=0;
+  if(flip()>0&&pen[5]>0){gl=pen[5]}
+  // ----- deform voxels -----
+  const s=S.s,sx=1/Math.sqrt(s);
   for(let i=0;i<N;i++){
     const r=rest[i];let x=r.x*sx,y=r.y*s,z=r.z*sx;
     for(const d of dents){if(Math.abs(d.depth)<.002)continue;
-      const qx=r.x-d.c.x,qy=r.y-d.c.y,qz=r.z-d.c.z,w=Math.exp(-(qx*qx+qy*qy+qz*qz)/1.4);
-      x-=d.n.x*d.depth*w;y-=d.n.y*d.depth*w;z-=d.n.z*d.depth*w;
-      const b=d.depth*.07*(1-w);x+=r.x*b;y+=(r.y-C0.y)*b*.6;z+=r.z*b*.6;}
+      const qx=r.x-d.c.x,qy=r.y-d.c.y,qz=r.z-d.c.z,w=Math.exp(-(qx*qx+qy*qy+qz*qz)/2.6);
+      x-=d.n.x*d.depth*w;y-=d.n.y*d.depth*w;z-=d.n.z*d.depth*w;}
     const hs=Math.max(0,r.y/HT)**1.5;
-    x+=S.lx*hs+wob*.03*Math.sin(t*7+r.y*3)+.008*idle*Math.sin(t*2+r.y*1.6);
-    z+=S.lz*hs;y-=(S.lx*S.lx+S.lz*S.lz)*.2*hs;
-    const j=jit[i];M.makeScale(sx*j,s*j,sx*j);M.setPosition(x,Math.max(y,VS*.4*s),z);mesh.setMatrixAt(i,M);
+    x+=S.lx*hs;z+=S.lz*hs;
+    V.set(x,Math.max(y,VS*.4*s),z);
+    // plush flattening: voxels that would pass a wall are laid flat on it, the rest bulges a little
+    for(const k of act){const pl=planes[k],pd=pl.distanceToPoint(C0),R0=C0.y*1.05;
+      if(pd<R0){const sq=(R0-pd)/R0,near=clamp(1-pl.distanceToPoint(V)/(R0*1.6),0,1);V2.copy(V).sub(C0).projectOnPlane(pl.normal);V.addScaledVector(V2,sq*.35*near)}
+      const d2=pl.distanceToPoint(V)-VS*.5;if(d2<0)V.addScaledVector(pl.normal,-d2);}
+    const j=jit[i];M.makeScale(sx*j,s*j,sx*j);M.setPosition(V.x,V.y,V.z);mesh.setMatrixAt(i,M);
   }
   mesh.instanceMatrix.needsUpdate=true;
-  pet.position.set(S.x,FY+S.y,S.z);
-  // gaze follows the viewer's eye and finger
-  const want=Math.atan2(ex-S.x,D-S.z)*.7+hoverX*.25*(anyPet?0:1);
-  gy+=(clamp(want,-.6,.6)-gy)*Math.min(1,dt*4);
-  gx+=((Math.atan2(ey-FY-S.y,D-S.z)-.5)*.25-gx)*Math.min(1,dt*4);
-  qLook.setFromEuler(E.set(gx,gy,0));gaze.quaternion.copy(qSpin).multiply(qLook);
+  // membrane uniforms
+  membrane.scale.set(hw,hh,1);membrane.position.set(0,0,-.01);
+  let n=0;const U=mUni.uD.value;
+  if(gl>.01&&n<MD){U[n++].set(S.x,FY+S.y+C0.y,gl*.9,RX*.85)}
+  for(const d of mDents){if(n>=MD)break;if(Math.abs(d.depth)>.002)U[n++].set(d.x,d.y,d.depth,d.rad)}
+  mUni.uN.value=n;
   const lift=1/(1+S.y*.25);
-  shadow.position.set(S.x+S.lx*.3,FY+.02,S.z+S.lz*.3);const sw=17*VS*1.25*sx*lift;shadow.scale.set(sw,sw*.8,1);shadow.material.opacity=lift;
+  shadow.position.set(S.x+S.lx*.3,FY+.02,S.z+S.lz*.3);const sw=17*VS*1.2*sx*lift;shadow.scale.set(sw,sw*.8,1);shadow.material.opacity=.55*lift;
   // face & mood
   const moodEl=$('mood');let eye='open',mouth='w',mood='sitting comfy';
-  if(t-lastHit<.3){eye='sq';mouth='o';mood='boing!'}
+  if(t-lastHit<.3){eye='sq';mouth='o';mood='boof!'}
+  else if(S.grab){eye='happy';mood='held close'}
   else if(S.fly){eye='happy';mouth='o';mood='wheee!'}
-  else if(anyPet&&hard){eye='sq';mouth='o';mood='squished!'}
-  else if(anyPet){eye='happy';mood='loves the pats'}
-  else if(S.home){eye='happy';mood='coming back'}
+  else if(S.home){eye='happy';mood='bouncing home'}
   else if(t<happyUntil){eye='happy';mood='happy'}
   if(eye==='open'){if(t>blinkAt){blinkEnd=t+.13;blinkAt=t+2.2+Math.random()*3}if(t<blinkEnd)eye='blink'}
   setFace(eye,mouth);if(moodEl.textContent!==mood)moodEl.textContent=mood;
-  drawFx();
 }
 
 // ---------- loop ----------
-const clock=new THREE.Clock();let T=0;
+const clock=new THREE.Clock(),V3=new THREE.Vector3(),V4=new THREE.Vector3();let T=0;
 function loop(){
   const dt=Math.min(clock.getDelta(),1/30);T+=dt;
   // viewer eye: tilt > drag > gentle idle sway
@@ -418,6 +441,12 @@ function loop(){
   if(tilt&&tilt.b!=null){tx=clamp(tilt.g/30,-1,1);ty=clamp((tilt.b-tilt.b0)/-30,-1,1)}
   else if(T-lastLook>3&&!reduce){lookX*=Math.exp(-dt*.6);lookY*=Math.exp(-dt*.6);tx=lookX+.18*Math.sin(T*.35);ty=lookY+.12*Math.sin(T*.27)}
   ex+=(tx*hw*.6-ex)*Math.min(1,dt*6);ey+=((ty*.3-.3)*hh-ey)*Math.min(1,dt*6);
+  { // zoom in while Mochi is held, toward where it sits on the glass
+    const zt=S.grab?1.55:1;Z+=(zt-Z)*Math.min(1,dt*3.5);
+    const c=pet.getWorldPosition(V3).add(V4.set(0,C0.y,0)),q=D/(D-c.z);
+    const tx=S.grab?ex+(c.x-ex)*q:0,ty=S.grab?ey+(c.y-ey)*q:0,mx=hw*(1-1/Z),my=hh*(1-1/Z);
+    zx+=(clamp(tx,-mx,mx)-zx)*Math.min(1,dt*3.5);zy+=(clamp(ty,-my,my)-zy)*Math.min(1,dt*3.5);zx=clamp(zx,-mx,mx);zy=clamp(zy,-my,my);
+  }
   updateCam();step(dt,T);
   for(const f of frameFns)try{f(dt,T)}catch(e){console.error(e)}
   R.render(scene,cam);requestAnimationFrame(loop);
